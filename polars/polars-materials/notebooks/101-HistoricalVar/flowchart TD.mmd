@@ -1,0 +1,36 @@
+flowchart TD
+    A[returns_long.parquet<br/>columns: Date, Symbol, ret]
+    B[eligible_symbols.parquet<br/>columns: Symbol]
+    C[sp500_companies.csv<br/>columns: Symbol, Weight]
+
+    C --> C1[cast Weight to Float64 as w_raw]
+    C1 --> C2[join eligible on Symbol]
+    B --> C2
+    C2 --> C3[fill null w_raw with 0.0]
+    C3 --> C4[normalize w equals w_raw divided by total w_raw]
+    C4 --> W[weights<br/>columns: Symbol, w]
+
+    A --> P1[join weights on Symbol]
+    W --> P1
+    P1 --> P2[with_columns wret equals ret times w]
+    P2 --> P3[group_by Date]
+    P3 --> P4[aggregate portfolio_ret equals sum of wret and active_names equals unique Symbol count]
+    P4 --> PF[portfolio<br/>columns: Date, portfolio_ret, active_names]
+
+    PF --> V1[rolling quantile on portfolio_ret with 252 day window]
+    V1 --> V2[VaR95_1d equals negative Q05 of portfolio_ret]
+    V1 --> V3[VaR99_1d equals negative Q01 of portfolio_ret]
+    V2 --> V4[VaR95_$ equals VaR95_1d times NOTIONAL]
+    V3 --> V5[VaR99_$ equals VaR99_1d times NOTIONAL]
+    PF --> V6[Loss_$ equals negative portfolio_ret times NOTIONAL]
+
+    V4 --> OUT[var_df<br/>columns: Date, portfolio_ret, VaR95_1d, VaR99_1d, VaR95_$, VaR99_$, Loss_$]
+    V5 --> OUT
+    V6 --> OUT
+
+    OUT --> B1[drop nulls on VaR99_1d]
+    B1 --> B2[exc99 equals Loss_$ greater than VaR99_$]
+    B2 --> B3[compute exception count and Kupiec LR]
+
+    classDef table fill:#e8f4ff,stroke:#1f4f99,stroke-width:1px;
+    class A,B,C,W,PF,OUT table;
